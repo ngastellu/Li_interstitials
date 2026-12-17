@@ -23,9 +23,20 @@ defects and solid-state chemistry: skip tutorials on what a supercell or a PDOS 
   calls `sbatch`.
 - **Production runs on the DRAC cluster Rorqual, in `~/scratch/Li_interstitials`.** The user
   copies the code there. The cluster copy is where `results/` and the job history live.
-- **This folder is not a git repo.** Keep edits self-contained and, at the end of a session,
-  list the files you changed so the user knows what to sync to the cluster. Copy with
-  `rsync -a` or `scp -r`; the project uses no symlinks, so either works.
+- **This folder is a git repo** (branch `master`, remote `origin` =
+  `github.com/ngastellu/Li_interstitials`, since 2026-12-17). Commit or push only when the user
+  asks; otherwise leave changes in the working tree. At the end of a session, list the files
+  you changed (or point to `git status`/`git diff`) so the user knows what to sync to the
+  cluster, whether by `git pull` there or by `rsync -a`/`scp -r` (the project uses no
+  symlinks, so either copy works).
+- **What git tracks: code, `references/`, `CLAUDE.md`, `RUN_LOG.md`, and the small input
+  structures in `01_generate_structures/hosts/`.** Never commit anything under `*/results/`
+  (calculation outputs, HDF5, SLURM logs): those live on the cluster only. Empty folders such
+  as `results/` are not tracked; the scripts create what they write (`utils.write_json`
+  makes parent folders).
+- `RUN_LOG.md` is rewritten by `update_run_log.py` on the cluster, so the cluster copy is the
+  current one. Don't edit it locally unless the user copied it back; a local edit and a
+  cluster refresh will conflict.
 - `results/` folders here are empty placeholders unless the user copies results back. Every
   number quoted from `results/` exists only on the cluster unless stated otherwise. Don't
   fabricate or recreate results locally: scripts that write into `results/` run on the cluster.

@@ -1,0 +1,8 @@
+# Calculation outputs live on the cluster only (see CLAUDE.md)
+*/results/
+*.hdf5
+slurm-*.out
+slurm-*.err
+__pycache__/
+*.pyc
+.DS_Store
