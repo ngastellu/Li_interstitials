@@ -1,0 +1,29 @@
+{
+  "engine": "LCAOCalculator",
+  "basis_set": "BasisGGAPseudoDojo.Medium",
+  "functional": "HybridGGA.HSE06",
+  "density_mesh_cutoff_Ry": 400.0,
+  "electronic_smearing_K": 100,
+  "SCF_tolerance": 1e-06,
+  "SCF_max_steps": 400,
+  "SCF_stop_on_nonconvergence": true,
+  "max_forces_eV_A": 0.01,
+  "max_stress_GPa": 0.05,
+  "max_optimizer_steps": 300,
+  "optimizer": "LBFGS",
+  "optimize_cell": true,
+  "constrain_bravais_lattice": true,
+  "target_stress_GPa": 0.0,
+  "charge": 0,
+  "kspacing_inv_A": 0.14285714285714285,
+  "exact_exchange": {
+    "use_admm": false,
+    "basis_set_admm": null
+  },
+  "provenance": {
+    "settings_from": "../ESW_scripts/qatk_calculations/reference_lcao_hse06_noadmm.json (full exact exchange, 100 K), same reference format",
+    "decisions": "2026-12-17 (user): full exact exchange by default, ADMM (BasisGGAPseudoDojo.ADMM) only with the --admm flag of a driver; smearing 100 K. Spin is set per structure, not here (neutral Li_i spin-polarized via HybridSGGA.HSE06). optimize_cell applies to the host relaxation; the defect relaxations override it to false (cell of the pristine supercell).",
+    "kspacing_inv_A": "1/7 1/A == QuantumATK KpointDensity 7 A; the default only when 02_kpoint_convergence/results/<host>/kpoints.json is absent",
+    "written_utc": "2026-12-17"
+  }
+}

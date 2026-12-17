@@ -1,0 +1,24 @@
+{
+  "engine": "LCAOCalculator",
+  "basis_set": "BasisGGAPseudoDojo.Medium",
+  "functional": "GGA.PBE",
+  "density_mesh_cutoff_Ry": 400.0,
+  "electronic_smearing_K": 100,
+  "SCF_tolerance": 1e-06,
+  "SCF_max_steps": 400,
+  "SCF_stop_on_nonconvergence": true,
+  "max_forces_eV_A": 0.01,
+  "max_stress_GPa": 0.05,
+  "max_optimizer_steps": 300,
+  "optimizer": "LBFGS",
+  "optimize_cell": true,
+  "constrain_bravais_lattice": true,
+  "target_stress_GPa": 0.0,
+  "charge": 0,
+  "kspacing_inv_A": 0.14285714285714285,
+  "provenance": {
+    "settings_from": "lcao_hse06.json with the functional switched to GGA.PBE and no exact exchange",
+    "use": "2026-12-17 (user): k-point convergence scans only (02_kpoint_convergence), as a proxy for HSE06; not a level of theory for relaxations or PDOS. Basis, mesh cutoff and smearing must stay identical to lcao_hse06.json, since the published k-spacing is applied to HSE06 runs.",
+    "written_utc": "2026-12-17"
+  }
+}
