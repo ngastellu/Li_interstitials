@@ -85,6 +85,7 @@ Li_interstitials/                          # on Rorqual: ~/scratch/Li_interstiti
 ├── 02_kpoint_convergence/                 # step 2 (optional): PBE k-point scan on the host
 │   └── results/<host>/                    # k_<n1>x<n2>x<n3>/ points + kpoints.json
 └── 03_relax_pdos/                         # steps 3+4 combined: relax, then PDOS, one job
+    ├── relax_pdos.py                      # driver: prepare|submit|check|run --defect ...
     └── results/<host>/<defect>/           # one folder per defected structure (+ pristine/)
 ```
 
@@ -310,6 +311,34 @@ unscreened PBE0/HF (the q → 0 Coulomb singularity) does not arise. Two caveats
   and 2×2×2.
 
 ### Steps 3+4: `03_relax_pdos/`, relax then PDOS in one job
+
+**Driver: `relax_pdos.py prepare|submit|check|run --host H --defect (pristine|Li_i_NN ...|all)
+[--admm] [--smoke] [--pdos-kspacing S] [--allow-level-mismatch]`** (plain `python3` for
+prepare/submit/check). One folder + job per name: `results/<host>/<name>[_admm|_smoke]/`.
+Input = the step-1b `.extxyz`, checked against the sha256 in `generation.json`. `prepare`
+**refuses a structure set built on a host relaxed at another level** (functional, exact
+exchange, basis, mesh, smearing, k-spacing, compared with the host-relax `plan.json`) unless
+`--allow-level-mismatch` (recorded in `plan.json`): e.g. a set built on `host_relax_admm/`
+needs `--admm`. `--smoke` = PBE, Γ only, SCF tol 1e-4, one LBFGS step, into `<name>_smoke/`,
+to test the run path. Default resources (2 nodes, 48×8 cores, whole-node memory, 7 days) are
+a guess until the pristine smoke test.
+
+Outputs besides the standard ones: `relax_summary.json` (residual force, Li_i displacement and
+final neighbours, max host displacement), `relaxed.{hdf5,extxyz}`, `pdos.{hdf5,json}`,
+`eigenvalues.json` (KS levels per spin on the SCF grid within ±10 eV of E_F, HOMO/LUMO per
+spin), `mulliken.json` (per-atom moments, Li_i moment, fraction of |moment| on Li_i + its
+3 Å shell), `site_potentials.json` (electrostatic difference potential, V, at every nucleus,
+for defect/pristine alignment: electron levels shift by −ΔV). Each stage-2 JSON is skipped
+if present, so a resubmission redoes only what is missing.
+
+API status (QuantumATK manual, checked 2026-12-20): `ProjectedDensityOfStates` takes a list of
+`Projection(spin=, atoms=, l_quantum_numbers=)` (one row per projection in `evaluate()`; spin
+via the projection, not a `ProjectionList`); `Eigenvalues.eigenvalues(spin=Spin.All)`;
+`MullikenPopulation.atoms(spin=)`; `ElectrostaticDifferencePotential.evaluate(x, y, z,
+spin=Spin.Sum)` in volts (= −V_Hartree/e); `OptimizeGeometry` restarts from
+`trajectory_filename` by default (`RestartFromTrajectory`). **Not documented**: a non-SCF PDOS
+k-grid for hybrids (the default PDOS grid is the SCF grid), and the `GaussianBroadening`
+signature (manual page unreachable), so the PDOS uses the library's default spectrum method.
 
 **Spin**: defect cells are **spin-polarized** (`HybridSGGA.HSE06`; neutral Li_i, odd electron
 count), with an initial scaled spin on Li_i only. `pristine/` is spin-unpolarized: the host is
