@@ -6,7 +6,7 @@ The tables between the `run-log` markers are rewritten by `python3 update_run_lo
 folders. Objectives already in a table are kept, so a missing one can be filled in by hand.
 Paths are relative to the project root. Times are UTC.
 
-<!-- run-log:updated 2026-12-20T16:11:12.042760+00:00 -->
+<!-- run-log:updated 2026-12-20T16:53:00.916767+00:00 -->
 
 ## Jobs
 
@@ -15,6 +15,12 @@ Paths are relative to the project root. Times are UTC.
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-17 22:49 | 29641758 | user | 01_generate_structures | LPO | host_relax | relax host LPO structure | PENDING | — |
 | 2026-12-19 13:19 | 29769838 | user | 01_generate_structures | LPO | host_relax_admm | prelim relaxation of pristine at HSE06 lvl of theory | COMPLETED | summary.json, relaxed.hdf5, trajectory.hdf5 |
+| 2026-12-20 16:48 | 29865396 | user | 03_relax_pdos | LPO | Li_i_00_admm | (not recorded: fill in) | CANCELLED | — |
+| 2026-12-20 16:49 | 29865399 | user | 03_relax_pdos | LPO | Li_i_02_admm | (not recorded: fill in) | CANCELLED | — |
+| 2026-12-20 16:49 | 29865401 | user | 03_relax_pdos | LPO | Li_i_05_admm | (not recorded: fill in) | CANCELLED | — |
+| 2026-12-20 16:52 | 29865511 | user | 03_relax_pdos | LPO | Li_i_00_admm | (not recorded: fill in) | PENDING | — |
+| 2026-12-20 16:52 | 29865517 | user | 03_relax_pdos | LPO | Li_i_02_admm | (not recorded: fill in) | PENDING | — |
+| 2026-12-20 16:52 | 29865520 | user | 03_relax_pdos | LPO | Li_i_03_admm | (not recorded: fill in) | PENDING | — |
 <!-- run-log:jobs:end -->
 
 ## Structure sets (step 1, no Slurm job)
