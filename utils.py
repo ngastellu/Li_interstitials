@@ -252,6 +252,84 @@ def read_extxyz(path):
                 fractional_coordinates=cart_to_frac(cart, cell))
 
 
+def neighbours(structure, index, cutoff):
+    """[(atom, distance in A)] within `cutoff` of atom `index` (minimum image), nearest first.
+    (Moved from 03_relax_pdos/relax_pdos.py when step 2 started using it.)"""
+    cell, frac = structure['cell_vectors_A'], structure['fractional_coordinates']
+    found = []
+    for j, f in enumerate(frac):
+        if j == index:
+            continue
+        d = [(a - b) - round(a - b) for a, b in zip(f, frac[index])]
+        best = min(math.sqrt(sum(x*x for x in v)) for v in frac_to_cart(
+            [[d[0]+i, d[1]+k, d[2]+l] for i in (-1, 0, 1) for k in (-1, 0, 1)
+             for l in (-1, 0, 1)], cell))
+        if best <= cutoff:
+            found.append((j, best))
+    return sorted(found, key=lambda x: x[1])
+
+
+# ---------------------------------------------------------------- step-1b structure set
+
+def structure_set(host):
+    """(folder, generation.json) of the host's step-1b structure set."""
+    sdir = host_dir('structures', host)
+    path = sdir/'generation.json'
+    if not path.is_file():
+        raise SystemExit(f'{path.relative_to(ROOT)} is missing: run step 1b first.')
+    return sdir, read_json(path)
+
+
+def step1_structure(sdir, gen, name):
+    """One structure of the set ('pristine' or 'Li_i_NN'), checked against its sha256.
+    Returns (structure dict, generation record, Li_i index or None, source path)."""
+    if name == 'pristine':
+        record, li_index = gen['pristine'], None
+    else:
+        known = ['pristine'] + [s['name'] for s in gen['structures']]
+        if name not in known:
+            raise SystemExit(f'Unknown structure {name!r}; generation.json has {known}.')
+        record = next(s for s in gen['structures'] if s['name'] == name)
+        li_index = record['interstitial_index']
+    source = sdir/record['file']
+    if digest(source) != record['sha256']:
+        raise SystemExit(f'{source.relative_to(ROOT)} does not match the sha256 in '
+                         'generation.json; the structure set was modified.')
+    structure = read_extxyz(source)
+    species = structure['species']
+    if li_index is not None and (li_index != len(species)-1 or species[li_index] != 'Li'):
+        raise SystemExit(f'{source.name}: atom {li_index} is not the last atom / not Li.')
+    return structure, record, li_index, source
+
+
+# Level fields that must match between the host relaxation and a run on its structure set
+LEVEL_KEYS = ('functional', 'basis_set', 'density_mesh_cutoff_Ry', 'electronic_smearing_K',
+              'exact_exchange')
+
+
+def level_mismatches(gen, settings, spacing):
+    """Differences between the host relaxation behind the structure set and this level."""
+    host = gen['host_structure']
+    plan_path = ROOT/host['relax_folder']/'plan.json'
+    if plan_path.is_file():
+        host_plan = read_json(plan_path)
+        theirs = dict(host_plan['settings'], kspacing=host_plan['kspacing_inv_A'])
+    else:
+        print(f'WARNING: {plan_path.relative_to(ROOT)} not found; comparing the functional '
+              'and exact exchange recorded in generation.json only.')
+        theirs = dict(functional=host['functional'], exact_exchange=host['exact_exchange'])
+    ours = dict(settings, kspacing=spacing)
+    diff = {}
+    for k in LEVEL_KEYS + ('kspacing',):
+        if k not in theirs:
+            continue
+        same = (math.isclose(theirs[k], ours[k], rel_tol=1e-9) if k == 'kspacing'
+                else theirs[k] == ours[k])
+        if not same:
+            diff[k] = dict(host_relax=theirs[k], this_run=ours[k])
+    return diff
+
+
 def write_extxyz(path, structure, info=None):
     """Structure dict -> extended XYZ; `info` adds key=value pairs to the comment line."""
     cell = structure['cell_vectors_A']

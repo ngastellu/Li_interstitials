@@ -49,7 +49,6 @@ spectrum method (Gaussian below 10 k-points per direction); its broadening is re
 'library default'.
 """
 import argparse
-import math
 import os
 import sys
 from pathlib import Path
@@ -65,9 +64,6 @@ NEIGHBOUR_SHELL_A = 3.0          # Li_i "shell" for the PDOS and the localizatio
 PDOS_WINDOW_EV = (-25.0, 15.0)   # relative to the Fermi level: O/N 2s bands up to high CB
 PDOS_STEP_EV = 0.01
 EIGENVALUE_WINDOW_EV = 10.0
-# Level fields that must match between the host relaxation and this run (CLAUDE.md)
-LEVEL_KEYS = ('functional', 'basis_set', 'density_mesh_cutoff_Ry', 'electronic_smearing_K',
-              'exact_exchange')
 # A guess for ~650-870 atoms at full-exchange HSE06, spin-polarized; replace it with numbers
 # from a smoke test of one SCF step (CLAUDE.md, cost warning). 7 days is Rorqual's maximum.
 DEFAULT_RESOURCES = dict(nodes=2, ntasks=48, cpus_per_task=8, mem='0', time='7-00:00:00')
@@ -80,12 +76,7 @@ def suffix(args):
     return '_smoke' if args.smoke else '_admm' if args.admm else ''
 
 
-def structure_set(host):
-    sdir = utils.host_dir('structures', host)
-    path = sdir/'generation.json'
-    if not path.is_file():
-        raise SystemExit(f'{path.relative_to(utils.ROOT)} is missing: run step 1b first.')
-    return sdir, utils.read_json(path)
+structure_set = utils.structure_set   # moved to utils.py (shared with step 2)
 
 
 def names_of(args, gen):
@@ -97,43 +88,10 @@ def names_of(args, gen):
     return names
 
 
-def neighbours(structure, index, cutoff):
-    """[(atom, distance in A)] within `cutoff` of atom `index` (minimum image), nearest first."""
-    cell, frac = structure['cell_vectors_A'], structure['fractional_coordinates']
-    found = []
-    for j, f in enumerate(frac):
-        if j == index:
-            continue
-        d = [(a - b) - round(a - b) for a, b in zip(f, frac[index])]
-        best = min(math.sqrt(sum(x*x for x in v)) for v in utils.frac_to_cart(
-            [[d[0]+i, d[1]+k, d[2]+l] for i in (-1, 0, 1) for k in (-1, 0, 1)
-             for l in (-1, 0, 1)], cell))
-        if best <= cutoff:
-            found.append((j, best))
-    return sorted(found, key=lambda x: x[1])
+neighbours = utils.neighbours         # moved to utils.py (shared with step 2)
 
 
-def level_mismatches(gen, settings, spacing):
-    """Differences between the host relaxation behind the structure set and this level."""
-    host = gen['host_structure']
-    plan_path = utils.ROOT/host['relax_folder']/'plan.json'
-    if plan_path.is_file():
-        host_plan = utils.read_json(plan_path)
-        theirs = dict(host_plan['settings'], kspacing=host_plan['kspacing_inv_A'])
-    else:
-        print(f'WARNING: {plan_path.relative_to(utils.ROOT)} not found; comparing the functional '
-              'and exact exchange recorded in generation.json only.')
-        theirs = dict(functional=host['functional'], exact_exchange=host['exact_exchange'])
-    ours = dict(settings, kspacing=spacing)
-    diff = {}
-    for k in LEVEL_KEYS + ('kspacing',):
-        if k not in theirs:
-            continue
-        same = (math.isclose(theirs[k], ours[k], rel_tol=1e-9) if k == 'kspacing'
-                else theirs[k] == ours[k])
-        if not same:
-            diff[k] = dict(host_relax=theirs[k], this_run=ours[k])
-    return diff
+level_mismatches = utils.level_mismatches   # moved to utils.py (shared with step 2)
 
 
 def pdos_projections(species, li_index, shell):

@@ -82,8 +82,9 @@ Li_interstitials/                          # on Rorqual: ~/scratch/Li_interstiti
 │   ├── interstitial_volume.py             # geometric site descriptors (pymatgen)
 │   ├── hosts/<host>.{cif,extxyz}          # input host structures
 │   └── results/<host>/                    # host_relax/ + the whole structure set
-├── 02_kpoint_convergence/                 # step 2 (optional): PBE k-point scan on the host
-│   └── results/<host>/                    # k_<n1>x<n2>x<n3>/ points + kpoints.json
+├── 02_kpoint_convergence/                 # step 2 (optional): HSE06 k-scan on a supercell
+│   ├── kpoint_scan.py                     # driver: prepare|submit|check|run --defect NAME
+│   └── results/<host>/                    # <name>[_admm]/k_<grid>/ points + kpoints.json
 └── 03_relax_pdos/                         # steps 3+4 combined: relax, then PDOS, one job
     ├── relax_pdos.py                      # driver: prepare|submit|check|run --defect ...
     └── results/<host>/<defect>/           # one folder per defected structure (+ pristine/)
@@ -91,12 +92,14 @@ Li_interstitials/                          # on Rorqual: ~/scratch/Li_interstiti
 
 **Order of work** for a host (the step numbers are labels, not the order):
 
-1. `02` (optional): PBE k-point scan on the input host cell → `kpoints.json` (a k-spacing).
-2. `01`, part a: HSE06 relaxation of the host bulk (positions + cell) → `host_relax/`.
-3. `01`, part b: interstitial sites + 3×3×3 supercells built on the relaxed host.
+1. `01`, part a: HSE06 relaxation of the host bulk (positions + cell) → `host_relax/`, at the
+   reference's default k-spacing.
+2. `01`, part b: interstitial sites + 3×3×3 supercells built on the relaxed host.
+3. `02` (optional): HSE06 k-point scan on one step-1b supercell (a Li_i cell) →
+   `kpoints.json` (a k-spacing).
 4. `03`: per defect (and `pristine/`), HSE06 relaxation then PDOS.
 
-Without step 2, parts 2 and 4 use the reference's default k-spacing.
+Without step 2, step 4 uses the reference's default k-spacing.
 
 Steps 3 (relaxation) and 4 (PDOS) are **combined into one job** (see "Pipeline" for why that
 costs no accuracy). If that ever has to be split, the PDOS step gets its own
@@ -112,8 +115,9 @@ costs no accuracy). If that ever has to be split, the PDOS step gets its own
   below) and the structure set directly, with no per-defect sub-folders: the relaxed host +
   sha256, the pristine supercell, one structure file per interstitial (`Li_i_00`, `Li_i_01`,
   …, symmetry-inequivalent sites) and `generation.json`.
-- **Step 2**: `results/<host>/` holds the scan, one sub-folder per k-grid
-  (`k_<n1>x<n2>x<n3>/`), plus `convergence.json` and the published `kpoints.json`.
+- **Step 2**: `results/<host>/<name>[_admm]/` holds the scan of one step-1b structure, one
+  sub-folder per k-grid (`k_<n1>x<n2>x<n3>/`) plus `convergence.json`; the published
+  `kpoints.json` sits in `results/<host>/`.
 - **Step 3**: `results/<host>/<defect>/` per defected structure, named after the step-1 file
   (`Li_i_03`), plus `results/<host>/pristine/` (the reference for band alignment, see "Physics").
 - **Each calculation folder holds all its outputs and its SLURM logs**: `#SBATCH
@@ -151,6 +155,8 @@ by several steps goes in a separate `utils_pmg.py`, never in `utils.py`. What it
 
 - files and layout: `digest`, `read_json`, `write_json`, `host_dir`, `resolve_out`,
   `refuse_completed`;
+- step-1b structure set (used by steps 2 and 3): `structure_set`, `step1_structure` (sha256
+  check, Li_i index), `neighbours`, `level_mismatches` (vs the host-relax `plan.json`);
 - structures (the dict `{species, cell_vectors_A, fractional_coordinates}` that plans freeze
   and summaries return): `read_extxyz` (last frame, needs `Lattice=`), `write_extxyz`,
   `frac_to_cart`/`cart_to_frac`, `lattice_parameters`, `min_image_distance`, `formula`;
@@ -282,33 +288,42 @@ Voronoi cell (ignores ion sizes); `cage` = hull of the coordinating anions. `cag
 many sites because CrystalNN also counts cations (Li, P) as neighbours, leaving fewer than 4
 anions. The anions are picked from pymatgen's oxidation-state guess.
 
-### Step 2 (optional): `02_kpoint_convergence/`, at PBE
+### Step 2 (optional): `02_kpoint_convergence/`, on a defect supercell at HSE06
 
-- Single points on the **input host cell** (`hosts/<host>.*`, fixed geometry) over a series of
-  k-spacings, with `references/lcao_pbe.json`: the HSE06 reference with the functional
-  switched to PBE, everything else (basis, mesh, smearing) identical. User decision
-  2026-12-17, based on the reasoning below.
-- Criteria: total energy within 1 meV/atom, forces within 0.01 eV/Å, **band edges / gap
-  within 0.02 eV** of the densest point (the target is a DOS). Recorded in `convergence.json`.
-- Publish **a k-spacing (`kspacing_inv_A`), not a grid**, in `results/<host>/kpoints.json`,
-  with `fixed_settings` (the scan's level of theory). `utils.kspacing` refuses a file whose
-  basis/mesh/smearing differ from the level it is applied to. The functional is allowed to
-  differ: that is the point. Each later plan records which file it used.
-- A published `kpoints.json` is not replaced by a later scan without the user's go-ahead.
+**Driver: `kpoint_scan.py prepare|submit|check|run --host H --defect NAME [--admm]
+[--kspacings S ...] [--allow-level-mismatch]`**, `check ... [--publish]`. User decision
+2026-12-22 (replaces the 2026-12-17 plan of a PBE scan on the input host cell):
 
-**Why PBE is a valid proxy for the HSE06 k-grid.** For an insulator, k-point convergence is
-set by how fast the occupied states' Wannier functions decay, which scales with the gap.
-HSE06 widens the gap, so it converges at least as fast as PBE: a PBE-converged spacing is
-safe, slightly conservative. Exact exchange itself has no extra k-sensitivity here, because
-HSE06 is *screened* (ω = 0.11 bohr⁻¹, range ~5 Å). The slow k-convergence known from
-unscreened PBE0/HF (the q → 0 Coulomb singularity) does not arise. Two caveats to remember:
-
-- The scan is on the pristine, insulating host. If the neutral Li_i electron delocalizes into
-  the host conduction band, the defect cell has a partly filled band and needs a denser grid
-  than the host. Check this on the first defect (occupations, spin density).
-- With 3×3×3 supercells, the step-3 grids are small anyway (default spacing: 2×3×4 for
-  SD-Li₂PO₂N, 2×3×3 for γ-Li₃PO₄), so the scan mostly decides between e.g. Γ-only, 1×2×2
-  and 2×2×2.
+- **Cell: a step-1b supercell** (`Li_i_NN`, or `pristine`), unrelaxed, fixed geometry. It is
+  the cell steps 3+4 run on: if the neutral Li_i electron delocalizes into the host CB, the
+  defect cell has a partly filled band and needs a denser grid than the insulating host, which
+  a host-cell scan cannot see.
+- **Level: the one of step 3** (`lcao_hse06.json`, full exact exchange or `--admm`;
+  spin-polarized with the initial spin on Li_i for a defect cell). Not PBE: PBE's stronger
+  self-interaction bias toward delocalization could change the very state that sets the
+  k-sensitivity. `prepare` refuses a structure set built on a host relaxed at another level,
+  as `relax_pdos.py` does (the k-spacing excepted). `lcao_pbe.json` is no longer used by step 2.
+- One job per grid, `results/<host>/<name>[_admm]/k_<grid>/`. Points are given as k-spacings;
+  spacings giving the same grid on the cell are merged. Defaults 0.5, 0.25, 0.2, 1/7, 0.12 1/Å
+  (LPO: 1×1×1 … 4×3×2): every point is a full hybrid SCF of the supercell, so denser points
+  only once the coarse ones have given time and memory numbers. The Γ point alone
+  (`--kspacings 0.5`) is the smoke test.
+- Criteria vs the densest point (`CRITERIA` in the driver): total energy within 1 meV/atom
+  (~0.9 eV total on 865 atoms, so weak here; ΔE_total is reported too) and HOMO/LUMO
+  (absolute) and gap per spin channel within 0.02 eV. No forces are computed, and the moments
+  are shown but not tested (user decision 2026-12-22). A point is converged when it and every
+  denser point pass.
+  `check` writes `convergence.json` once all points are done; it also shows the Li_i moment
+  and its shell fraction (localized vs delocalized electron).
+- `check --publish` writes the converged **k-spacing** (`kspacing_inv_A`, not a grid) to
+  `results/<host>/kpoints.json` with `fixed_settings`; it refuses if the file exists (a
+  published `kpoints.json` is not replaced without the user's go-ahead) or if only the
+  reference passes. `utils.kspacing` checks basis/mesh/smearing against the level it is
+  applied to, not exact exchange: an ADMM scan serves ADMM runs.
+- **The host relaxation precedes the scan**, so it ran at the default spacing. A published
+  spacing other than that makes `relax_pdos.py` report a k-spacing level mismatch
+  (`--allow-level-mismatch`, recorded in `plan.json`). If the default spacing is itself
+  converged in the scan, not publishing keeps every run of the host at one spacing.
 
 ### Steps 3+4: `03_relax_pdos/`, relax then PDOS in one job
 
@@ -385,7 +400,7 @@ Decided by the user (2026-12-17). Files in `references/`, same reference format 
   with `BasisGGAPseudoDojo.ADMM` instead. Off by default. An ADMM run is a different level of
   theory: it goes to a suffixed folder (`_admm`) and is never mixed with full-exchange runs of
   the same host.
-- **`lcao_pbe.json`**: the same with `GGA.PBE`, for step-2 k-scans only.
+- **`lcao_pbe.json`**: the same with `GGA.PBE`; was meant for step-2 k-scans, unused since the 2026-12-22 decision to scan at HSE06 (step 2).
 
 **Every calculation of a host (host relax, pristine, all defects) must share identical
 functional / basis / exact-exchange treatment / mesh cutoff / smearing and the same
@@ -396,7 +411,7 @@ any of them is a modelling choice to raise with the user, not something to tune 
 
 Full exact exchange by default, ADMM via `--admm`; smearing 100 K; neutral Li_i,
 spin-polarized; host pre-relaxed at HSE06; 3×3×3 supercell with the defect in the central
-cell; k-point scan at PBE; pymatgen work in `~/esw_env`; account `rrg-bevankir-ad` unless
+cell; k-point scan at PBE (replaced 2026-12-22: HSE06 on a defect supercell, step 2); pymatgen work in `~/esw_env`; account `rrg-bevankir-ad` unless
 `--account`/`--sacct`.
 
 ### Cost warning: raise with the user before the first defect campaign
