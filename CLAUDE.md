@@ -80,6 +80,7 @@ Li_interstitials/                          # on Rorqual: ~/scratch/Li_interstiti
 │   ├── rank_interstitials.py              # ranks sites by volume (--volume-type)
 │   ├── structures.py                      # step-1 structure I/O (lazy pymatgen)
 │   ├── interstitial_volume.py             # geometric site descriptors (pymatgen)
+│   ├── export_site_cell.py                # unit cell + one site, .extxyz for OVITO (local)
 │   ├── hosts/<host>.{cif,extxyz}          # input host structures
 │   └── results/<host>/                    # host_relax/ + the whole structure set
 ├── 02_kpoint_convergence/                 # step 2 (optional): HSE06 k-scan on a supercell
@@ -287,6 +288,14 @@ Li, P, O, N in `SHANNON_IV` so far: extend it for other chemistries); `voronoi` 
 Voronoi cell (ignores ion sizes); `cage` = hull of the coordinating anions. `cage` is n/a for
 many sites because CrystalNN also counts cations (Li, P) as neighbours, leaving fewer than 4
 anions. The anions are picked from pymatgen's oxidation-state guess.
+
+**Viewing a site: `python3 export_site_cell.py --host H --site Li_i_NN ...|all
+[--set-dir DIR]`** (stdlib, run on the workstation on a copy of the step-1b set). Writes the
+host unit cell + the site (last atom, integer column `interstitial`=1, cell origin shifted so
+the site is at the centre unless `--no-center`) to
+`~/Desktop/simulation_outputs/Li_interstitials/01_generate_structures/<host>/`: outside the
+repo by user decision (2026-12-22), as are the OVITO renders. The docstring holds the OVITO
+recipe for the Li_i Voronoi polyhedron (plain Voronoi, same as `voronoi_volume_A3`).
 
 ### Step 2 (optional): `02_kpoint_convergence/`, on a defect supercell at HSE06
 
